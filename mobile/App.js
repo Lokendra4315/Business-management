@@ -33,7 +33,7 @@ function AuthScreen({navigation, route}) {
     try {
       const {data}=await api.post(`/auth/${signup?'signup':'login'}`,{name,email,password});
       await AsyncStorage.setItem('token',data.token); setToken(data.token);
-    } catch(e){Alert.alert('Error',e.response?.data?.message || 'Cannot connect to API. Check backend and API_URL.');}
+    } catch(e){Alert.alert('Error',e.response?.data?.message || `Cannot reach API at ${api.defaults.baseURL}. Start the backend and check that your phone and computer are on the same Wi-Fi.`);}
     finally{setBusy(false);}
   };
   return <SafeAreaView style={styles.page}><Text style={styles.title}>Business Manager</Text><Text style={styles.muted}>{signup?'Create your account':'Sign in to manage your businesses'}</Text>
@@ -46,17 +46,18 @@ function AuthScreen({navigation, route}) {
 }
 
 function BusinessesScreen({navigation}) {
-  const [items,setItems]=useState([]),[name,setName]=useState(''),[type,setType]=useState('HOTEL'),[address,setAddress]=useState('');
+  const [items,setItems]=useState([]),[name,setName]=useState(''),[type,setType]=useState('HOTEL'),[customType,setCustomType]=useState(''),[address,setAddress]=useState('');
   const [refresh,setRefresh]=useState(0);
   useEffect(()=>{api.get('/businesses').then(r=>setItems(r.data)).catch(e=>Alert.alert('Error',e.response?.data?.message||'Could not load businesses'));},[refresh]);
-  const add=async()=>{try{await api.post('/businesses',{name,type,address});setName('');setAddress('');setRefresh(x=>x+1);}catch(e){Alert.alert('Error',e.response?.data?.message||'Could not create business');}};
-  const types=['HOTEL','HOSTEL','HOME','COMPANY'];
+  const add=async()=>{const businessType=type==='CUSTOM'?customType.trim():type;try{await api.post('/businesses',{name,type:businessType,address});setName('');setAddress('');setCustomType('');setType('HOTEL');setRefresh(x=>x+1);}catch(e){Alert.alert('Error',e.response?.data?.message||'Could not create business');}};
+  const types=['HOTEL','HOSTEL','HOME','COMPANY','CUSTOM'];
   return <ScrollView style={styles.page}>
     <Text style={styles.title}>My Businesses</Text>
     <View style={styles.card}><Text style={{fontWeight:'700',marginBottom:10}}>Add business / property</Text>
       <Field value={name} onChangeText={setName} placeholder="Business name"/>
-      <Text style={styles.muted}>Type: {type}</Text>
-      <View style={styles.row}>{types.map(t=><TouchableOpacity key={t} onPress={()=>setType(t)} style={{padding:8,backgroundColor:type===t?'#dbeafe':'#f1f5f9',borderRadius:8}}><Text>{t}</Text></TouchableOpacity>)}</View>
+      <Text style={styles.muted}>Type: {type==='CUSTOM'?(customType||'Custom'):type}</Text>
+      <View style={styles.row}>{types.map(t=><TouchableOpacity key={t} onPress={()=>setType(t)} style={{padding:8,backgroundColor:type===t?'#dbeafe':'#f1f5f9',borderRadius:8}}><Text>{t==='CUSTOM'?'Custom':t}</Text></TouchableOpacity>)}</View>
+      {type==='CUSTOM'&&<Field value={customType} onChangeText={setCustomType} placeholder="Enter business type"/>}
       <Field value={address} onChangeText={setAddress} placeholder="Address (optional)"/>
       <Primary title="Add business" onPress={add}/>
     </View>
@@ -80,7 +81,60 @@ function DashboardScreen({route,navigation}) {
     <Primary title="+ Add income" onPress={()=>navigation.navigate('AddTransaction',{business,type:'INCOME'})}/>
     <Primary title="+ Add expense" onPress={()=>navigation.navigate('AddTransaction',{business,type:'EXPENSE'})}/>
     <Primary title="Transaction history" onPress={()=>navigation.navigate('Transactions',{business})}/>
+    <Primary title="Shared owners" onPress={()=>navigation.navigate('BusinessMembers',{business})}/>
+    <Primary title="Business chat" onPress={()=>navigation.navigate('BusinessChat',{business})}/>
   </ScrollView>;
+}
+
+function BusinessMembersScreen({route}) {
+  const {business}=route.params;
+  const [owner,setOwner]=useState(null),[members,setMembers]=useState([]),[email,setEmail]=useState(''),[error,setError]=useState('');
+  const load=()=>api.get(`/businesses/${business.id}/members`).then(({data})=>{setOwner(data.owner);setMembers(data.members);setError('');}).catch(e=>setError(e.response?.data?.message||'Could not load business owners'));
+  useEffect(()=>{load();},[business.id]);
+  const add=async()=>{try{await api.post(`/businesses/${business.id}/members`,{email});setEmail('');load();}catch(e){Alert.alert('Error',e.response?.data?.message||'Could not add co-owner');}};
+  const remove=member=>Alert.alert('Remove co-owner',`Remove ${member.name}'s access to this business?`,[
+    {text:'Cancel',style:'cancel'},
+    {text:'Remove',style:'destructive',onPress:async()=>{try{await api.delete(`/businesses/${business.id}/members/${member.id}`);load();}catch(e){Alert.alert('Error',e.response?.data?.message||'Could not remove co-owner');}}}
+  ]);
+  return <ScrollView style={styles.page}>
+    <Text style={styles.title}>Shared owners</Text>
+    <Text style={styles.muted}>The owner and up to 2 co-owners can access this business and its records.</Text>
+    {!!error&&<Text style={{color:'#dc2626',marginBottom:12}}>{error}</Text>}
+    {owner&&<View style={styles.card}><Text style={{fontWeight:'700'}}>{owner.name} · Owner</Text><Text style={styles.small}>{owner.email}</Text></View>}
+    {members.map(member=><View key={member.id} style={styles.card}>
+      <View style={styles.row}><View><Text style={{fontWeight:'700'}}>{member.name} · Co-owner</Text><Text style={styles.small}>{member.email}</Text></View>
+        {business.isOwner&&<TouchableOpacity onPress={()=>remove(member)}><Text style={{color:'#dc2626'}}>Remove</Text></TouchableOpacity>}
+      </View>
+    </View>)}
+    {business.isOwner&&members.length<2&&<View style={styles.card}>
+      <Text style={{fontWeight:'700',marginBottom:10}}>Add a co-owner</Text>
+      <Field value={email} onChangeText={setEmail} placeholder="Registered account email" keyboardType="email-address"/>
+      <Primary title="Share business access" onPress={add}/>
+    </View>}
+  </ScrollView>;
+}
+
+function BusinessChatScreen({route,navigation}) {
+  const {business}=route.params;
+  const [messages,setMessages]=useState([]),[text,setText]=useState(''),[error,setError]=useState('');
+  const load=async()=>{try{const {data}=await api.get(`/businesses/${business.id}/messages`);setMessages(data);setError('');}catch(e){setError(e.response?.data?.message||'Could not load business chat');}};
+  useEffect(()=>{
+    let interval;
+    const unsubscribeFocus=navigation.addListener('focus',()=>{load();interval=setInterval(load,5000);});
+    const unsubscribeBlur=navigation.addListener('blur',()=>{if(interval)clearInterval(interval);});
+    return ()=>{unsubscribeFocus();unsubscribeBlur();if(interval)clearInterval(interval);};
+  },[navigation,business.id]);
+  const send=async()=>{const message=text.trim();if(!message)return;try{await api.post(`/businesses/${business.id}/messages`,{text:message});setText('');load();}catch(e){Alert.alert('Error',e.response?.data?.message||'Could not send message');}};
+  return <SafeAreaView style={styles.page}>
+    <Text style={styles.title}>{business.name} chat</Text>
+    {!!error&&<Text style={{color:'#dc2626',marginBottom:12}}>{error}</Text>}
+    <FlatList style={{flex:1}} data={messages} keyExtractor={item=>item.id} ListEmptyComponent={<Text style={styles.muted}>No messages yet. Start the conversation.</Text>}
+      renderItem={({item})=><View style={styles.card}>
+        <Text style={{fontWeight:'700'}}>{item.sender.name}</Text><Text>{item.text}</Text><Text style={styles.small}>{new Date(item.createdAt).toLocaleString()}</Text>
+      </View>}/>
+    <Field value={text} onChangeText={setText} placeholder="Write a message (max 2000 characters)"/>
+    <Primary title="Send message" onPress={send}/>
+  </SafeAreaView>;
 }
 
 function AddTransactionScreen({route,navigation}) {
@@ -108,7 +162,8 @@ function MainNavigator() {
   const {setToken}=useContext(AuthContext);
   return <Stack.Navigator><Stack.Screen name="Businesses" component={BusinessesScreen} options={{headerRight:()=> <Button title="Logout" onPress={async()=>{await AsyncStorage.removeItem('token');setToken(null);}}/>}}/>
     <Stack.Screen name="Dashboard" component={DashboardScreen}/><Stack.Screen name="AddTransaction" component={AddTransactionScreen}/>
-    <Stack.Screen name="Transactions" component={TransactionsScreen}/></Stack.Navigator>;
+    <Stack.Screen name="Transactions" component={TransactionsScreen}/><Stack.Screen name="BusinessMembers" component={BusinessMembersScreen}/>
+    <Stack.Screen name="BusinessChat" component={BusinessChatScreen}/></Stack.Navigator>;
 }
 function AuthNavigator(){return <Stack.Navigator screenOptions={{headerShown:false}}><Stack.Screen name="Login" component={AuthScreen}/><Stack.Screen name="SignUp" component={AuthScreen}/></Stack.Navigator>;}
 

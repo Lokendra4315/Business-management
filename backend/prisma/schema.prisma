@@ -3,42 +3,88 @@ generator client {
 }
 
 datasource db {
+
+  provider = "sqlite"
+  url      = "file:./dev.db"
+
   provider = "mysql"
   url      = env("DATABASE_URL")
-}
-
-enum BusinessType {
-  HOTEL
-  HOSTEL
-  HOME
-  COMPANY
 }
 
 enum TransactionType {
   INCOME
   EXPENSE
+
 }
 
 model User {
-  id           String     @id @default(cuid())
+  id           String           @id @default(cuid())
   name         String
-  email        String     @unique
+  email        String           @unique
   passwordHash String
+
   businesses   Business[]
   createdAt    DateTime   @default(now())
+
+  businesses   Business[]       @relation("BusinessOwner")
+  memberships  BusinessMember[]
+  messages     ChatMessage[]
+  createdAt    DateTime         @default(now())
+
 }
 
 model Business {
-  id           String        @id @default(cuid())
+  id           String           @id @default(cuid())
   name         String
   type         BusinessType
   address      String?
   ownerId      String
-  owner        User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  owner        User             @relation("BusinessOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members      BusinessMember[]
   transactions Transaction[]
-  createdAt    DateTime      @default(now())
+  messages     ChatMessage[]
+  createdAt    DateTime         @default(now())
+
   @@index([ownerId])
 }
+
+
+model BusinessTypeOption {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+
+model BusinessMember {
+  id         String   @id @default(cuid())
+  businessId String
+  userId     String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([businessId, userId])
+  @@index([userId])
+}
+
+model ChatMessage {
+  id         String   @id @default(cuid())
+  businessId String
+  senderId   String
+  text       String   @db.VarChar(2000)
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  sender     User     @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@index([businessId, createdAt])
+}
+
 
 model Transaction {
   id          String          @id @default(cuid())
@@ -50,5 +96,6 @@ model Transaction {
   description String?
   date        DateTime        @default(now())
   createdAt   DateTime        @default(now())
+
   @@index([businessId, date])
 }
