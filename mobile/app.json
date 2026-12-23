@@ -3,13 +3,17 @@
     "name": "Business Manager",
     "slug": "business-manager",
     "version": "1.0.0",
+    "scheme": "businessmanager",
+    "icon": "./assets/icon.png",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "android": {
       "package": "com.businessmanager.app"
     },
     "plugins": [
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-sharing",
+      "@react-native-community/datetimepicker"
     ]
   }
 }

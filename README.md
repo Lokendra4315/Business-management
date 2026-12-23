@@ -1,13 +1,11 @@
-
 # Business Manager — React Native + Backend + Database
 
-A React Native app and API for managing businesses, owners, financial records, and team communication.
+A starter full-stack app to manage Hotels, Hostels, Homes and Companies from one account.
 
 ## Stack
 - Mobile: Expo React Native, React Navigation, Axios, AsyncStorage
 - API: Node.js, Express, JWT authentication, bcrypt
-
-- Database: SQLite + Prisma ORM
+- Database: MySQL + Prisma ORM
 - Currency: INR (₹)
 
 ## Features included
@@ -16,14 +14,16 @@ A React Native app and API for managing businesses, owners, financial records, a
 - Create and list multiple businesses
 - Dashboard totals: income, expenses, balance
 - Add income and expense transactions against a business
-- Transaction history
+- Add income and expense from the dashboard or transaction history
+- Transaction history with required remarks for deletions
+- Switch the mobile app between English and Hindi; the choice is saved on the device
 - Backend validation and ownership checks
 
 > This is a runnable MVP foundation. It does not yet include room/bed inventory, reservations, payroll, invoices, tax filing, bank integrations, or production deployment hardening.
 
 ## Requirements
 - Node.js 20+
-- PostgreSQL 15+
+- MySQL 8+
 - Expo Go on Android, or Android Studio emulator
 
 ## 1. Configure database and start backend
@@ -33,12 +33,12 @@ cd backend
 copy .env.example .env
 ```
 
-Edit `backend/.env` and set your PostgreSQL connection string and a long JWT secret.
+Edit `backend/.env` and set your MySQL connection string and a long JWT secret. Configure SMTP values to send new users a welcome email and enable password reset emails.
 
 Example:
-`DATABASE_URL="postgresql://postgres:YOUR_PASSWORD@localhost:5432/business_manager?schema=public"`
+`DATABASE_URL="mysql://USER:PASSWORD@localhost:3306/business_manager"`
 
-Create the database in PostgreSQL:
+Create the database in MySQL:
 ```sql
 CREATE DATABASE business_manager;
 ```
@@ -46,67 +46,55 @@ CREATE DATABASE business_manager;
 Then run:
 ```bash
 npm install
-npx prisma generate
-npx prisma migrate dev --name init
+npm run prisma:generate
+npm run prisma:migrate -- --name init
 npm run dev
 ```
 
-- Database: MySQL with Prisma ORM
-- Currency: INR (₹)
+API runs at `http://localhost:4000`.
 
-## Features
+### Signup welcome and password reset emails
+For Gmail, set `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, and your full Gmail address for `SMTP_USER` and `SMTP_FROM` in `backend/.env`. Put a Google App Password in `SMTP_PASS` (not your normal Gmail password); Google requires 2-Step Verification to create one. Use real values instead of the `.env.example` placeholders, keep credentials private, and restart the backend after editing `.env`. Email configuration is loaded from `backend/.env` even when the backend is launched from another working directory. The app uses the `businessmanager` URI scheme for reset links; keep `APP_SCHEME` in `.env` matched with `mobile/app.json`.
 
-- Sign up and log in with JWT
-- Create businesses using HOTEL, HOSTEL, HOME, COMPANY, or a custom type (up to 50 characters)
-- Share a business with up to 2 additional registered users
-- Shared owners can view dashboards and transactions, add income/expenses, and use the business chat
-- Business owners can add or remove co-owners
-- Dashboard totals and transaction history
+New users receive a welcome email after signup when SMTP is configured. If email delivery is unavailable, account creation still completes and the app reports that the welcome email was not sent. Existing accounts are not affected.
 
-## Requirements
+After updating the Prisma schema, regenerate the client and apply the additive reset-token fields to the database:
+```bash
+npm run prisma:generate
+npm run prisma:push
+```
+Review the Prisma output before applying schema changes to an existing database, and back it up first. Rebuild and reinstall the mobile app after changing its URI scheme so the device can open password reset links.
 
-- Node.js 20+
-- MySQL 8+
-- Expo Go on Android, or Android Studio emulator
-
-## Start the backend
+### Physical phone (Android or iPhone)
+Set `EXPO_PUBLIC_API_URL` to your computer's current LAN address before starting Expo, for example in PowerShell:
 
 ```powershell
-cd backend
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+$env:EXPO_PUBLIC_API_URL="http://192.168.1.10:4000/api"
+npm start
 ```
 
-Set `DATABASE_URL` in `backend/.env`, for example:
+When using Expo Go, the app uses the Expo development server's host address for the API by default. If the backend runs on a different computer, set `EXPO_PUBLIC_API_URL` before starting the mobile app. Find your computer's address with `ipconfig`. The phone and computer must be connected to the same Wi-Fi network. Allow inbound TCP port 4000 through Windows Firewall if prompted.
+The backend listens on all network interfaces so a phone on the LAN can reach it. Use this HTTP setup for trusted local development only; production deployments should use HTTPS.
 
-```text
-DATABASE_URL="mysql://USER:PASSWORD@localhost:3306/business_manager"
-```
+### Android emulator
+`10.0.2.2` points to your host computer, so the default API URL works.
 
-Also set a long, random `JWT_SECRET`. Create the `business_manager` database, then sync the Prisma schema and start the API:
+## 2. Start mobile app
 
-```powershell
-npm install
-npx prisma generate
-npx prisma db push
-npm run dev
-```
-
-If the API is already running, stop it before regenerating Prisma Client; on Windows, the running Node process can lock the Prisma engine file.
-
-The API runs at `http://localhost:4000`. Run `npx prisma db push` against an existing database after backing it up; this adds the sharing/chat tables and changes the business type field to support custom values.
-
-## Start the mobile app
-
-```powershell
+Open a second terminal:
+```bash
 cd mobile
 npm install
-npx expo start
+npm start
 ```
 Scan QR code using Expo Go. For an emulator press `a`.
+To clear Metro's cache, run `npm start -- --clear`.
 
 ## API overview
 - `POST /api/auth/signup`
 - `POST /api/auth/login`
+- `POST /api/auth/forgot-password`
+- `POST /api/auth/reset-password`
 - `GET /api/businesses`
 - `POST /api/businesses`
 - `GET /api/dashboard/:businessId`
@@ -115,32 +103,5 @@ Scan QR code using Expo Go. For an emulator press `a`.
 
 All business and transaction endpoints require `Authorization: Bearer <token>`.
 
-# Business-management
-
-## Before production
-
-Use HTTPS, a strong JWT secret, database backups, audit logs, rate limiting, automated tests and production-grade deployment configuration. Do not use this MVP as the sole accounting or tax record system without professional review.
-
-
-The mobile app detects the computer's Expo development host automatically for physical devices. For a standalone build or a different API host, set `EXPO_PUBLIC_API_URL` (for example, `http://192.168.1.3:4000/api`) before starting Expo. Keep the phone and computer on the same Wi-Fi and start the backend. If Windows Firewall blocks the phone, run this once in PowerShell as Administrator to allow API traffic only from the local subnet:
-
-```powershell
-New-NetFirewallRule -DisplayName "Business Manager API (Local Subnet)" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 4000 -RemoteAddress LocalSubnet -Profile Public
-```
-
-## API overview
-
-All business and transaction endpoints require a bearer token.
-
-- `POST /api/auth/signup`
-- `POST /api/auth/login`
-- `GET /api/businesses` and `POST /api/businesses`
-- `GET /api/dashboard/:businessId`
-- `GET /api/transactions?businessId=...` and `POST /api/transactions`
-- `GET /api/businesses/:businessId/members`
-- `POST /api/businesses/:businessId/members` — add a registered account by email
-- `DELETE /api/businesses/:businessId/members/:memberId` — business owner only
-- `GET /api/businesses/:businessId/messages` and `POST /api/businesses/:businessId/messages`
-
-Use HTTPS in production, rotate secrets, and configure backups, audit logs, rate limiting, and automated tests before relying on this MVP for accounting or tax records.
-
+## Important before real-world use
+Use HTTPS in production, rotate secrets, add backups, audit logs, rate limiting, automated tests, and role/permission management. Do not use this MVP as the sole accounting/tax record system without professional review.
