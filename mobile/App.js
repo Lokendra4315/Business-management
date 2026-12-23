@@ -1782,61 +1782,150 @@ function DashboardScreen({route, navigation}) {
         transparent
         animationType="fade"
         onRequestClose={() => setLatestPopupVisible(false)}>
-        <View style={[styles.datePickerOverlay, {justifyContent: 'flex-start', paddingHorizontal: 20, paddingTop: 48}]}>
+        <View style={[styles.datePickerOverlay, {justifyContent: 'flex-start', alignItems: 'center', paddingHorizontal: 20, paddingTop: 48, paddingBottom: 24}]}>
           <TouchableOpacity
             accessibilityRole="button"
             style={styles.datePickerBackdrop}
             onPress={() => setLatestPopupVisible(false)}
           />
           {data?.latestTransaction && (
-            <View style={[styles.card, {maxWidth: 500, alignSelf: 'center', marginTop: 8, marginBottom: 0}]}>
-              <View style={[styles.row, styles.spaceBetween, {marginBottom: 12}]}>
-                <View style={{flex: 1, paddingRight: 8}}>
-                  <Text style={styles.brandEyebrow}>LATEST TRANSACTION</Text>
-                  <Text style={[styles.sectionTitle, {marginTop: 4}]}>Latest transaction</Text>
+            <View style={{
+              width: '100%',
+              maxWidth: 440,
+              marginTop: 8,
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              borderWidth: 1,
+              borderRadius: 24,
+              padding: 20,
+              elevation: 14,
+              shadowColor: '#000000',
+              shadowOpacity: 0.2,
+              shadowRadius: 22,
+              shadowOffset: {width: 0, height: 10},
+            }}>
+              <View style={[styles.row, styles.spaceBetween, {alignItems: 'center', marginBottom: 20}]}>
+                <View style={[styles.row, {alignItems: 'center', flex: 1, marginBottom: 0}]}>
+                  <View style={{
+                    width: 46,
+                    height: 46,
+                    borderRadius: 16,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: data.latestTransaction.type === 'INCOME' ? colors.greenLight : colors.redLight,
+                    marginRight: 12,
+                  }}>
+                    <Text style={{
+                      fontSize: 24,
+                      fontWeight: '900',
+                      color: data.latestTransaction.type === 'INCOME' ? colors.green : colors.red,
+                    }}>
+                      {data.latestTransaction.type === 'INCOME' ? '↗' : '↘'}
+                    </Text>
+                  </View>
+                  <View style={{flex: 1, paddingRight: 8}}>
+                    <Text style={styles.brandEyebrow}>LAST TRANSACTION</Text>
+                    <Text style={[styles.sectionTitle, {marginTop: 4}]}>Last transaction</Text>
+                  </View>
                 </View>
                 <TouchableOpacity
                   accessibilityRole="button"
                   onPress={() => setLatestPopupVisible(false)}
-                  style={{padding: 5}}>
-                  <Text style={styles.textButtonLabel}>Close</Text>
+                  accessibilityLabel="Close latest transaction"
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: 18,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: colors.input,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                  }}>
+                  <Text style={{color: colors.muted, fontSize: 21, lineHeight: 23, fontWeight: '600'}}>×</Text>
                 </TouchableOpacity>
               </View>
-              <View style={[styles.row, styles.spaceBetween]}>
-                <View style={[
-                  styles.transactionTag,
-                  {backgroundColor: data.latestTransaction.type === 'INCOME' ? colors.greenLight : colors.redLight},
-                ]}>
-                  <Text style={[
-                    styles.transactionTagText,
-                    {color: data.latestTransaction.type === 'INCOME' ? colors.green : colors.red},
-                  ]}>
-                    {data.latestTransaction.type}
+              <View style={{
+                backgroundColor: data.latestTransaction.type === 'INCOME' ? colors.greenLight : colors.redLight,
+                borderRadius: 18,
+                padding: 18,
+                marginBottom: 16,
+              }}>
+                <View style={[styles.row, styles.spaceBetween, {alignItems: 'flex-start', marginBottom: 0}]}>
+                  <View style={{flex: 1, paddingRight: 10}}>
+                    <View style={[styles.transactionTag, {
+                      alignSelf: 'flex-start',
+                      backgroundColor: colors.surface,
+                      marginBottom: 12,
+                    }]}>
+                      <Text style={[
+                        styles.transactionTagText,
+                        {color: data.latestTransaction.type === 'INCOME' ? colors.green : colors.red},
+                      ]}>
+                        {data.latestTransaction.type}
+                      </Text>
+                    </View>
+                    <Text numberOfLines={2} style={[styles.cardTitle, {fontSize: 18, lineHeight: 23}]}>
+                      {data.latestTransaction.category}
+                    </Text>
+                    {data.latestTransaction.description ? (
+                      <Text numberOfLines={2} style={[styles.muted, {marginTop: 5}]}>
+                        {data.latestTransaction.description}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    style={{
+                      maxWidth: '52%',
+                      fontSize: 25,
+                      fontWeight: '900',
+                      letterSpacing: -0.7,
+                      color: data.latestTransaction.type === 'INCOME' ? colors.green : colors.red,
+                    }}>
+                    {data.latestTransaction.type === 'INCOME' ? '+' : '−'}{money(data.latestTransaction.amount)}
                   </Text>
                 </View>
-                <Text style={[
-                  styles.transactionAmount,
-                  {color: data.latestTransaction.type === 'INCOME' ? colors.green : colors.red},
-                ]}>
-                  {data.latestTransaction.type === 'INCOME' ? '+' : '−'}{money(data.latestTransaction.amount)}
-                </Text>
               </View>
-              <Text style={[styles.cardTitle, {marginTop: 12}]}>{data.latestTransaction.category}</Text>
-              {data.latestTransaction.description && (
-                <Text style={[styles.muted, {marginTop: 4}]}>{data.latestTransaction.description}</Text>
-              )}
-              <Text style={[styles.muted, {marginTop: 8}]}>
-                {new Date(data.latestTransaction.date).toLocaleDateString(language === 'hi' ? 'hi-IN' : 'en-IN', {
-                  day: '2-digit',
-                  month: 'short',
-                  year: 'numeric',
-                })}
-                {' · Added by '}
-                {data.latestTransaction.createdBy?.name || 'Unknown'}
-              </Text>
+              <View style={[styles.row, {marginBottom: 16}]}>
+                <View style={{
+                  flex: 1,
+                  minWidth: 0,
+                  padding: 12,
+                  borderRadius: 14,
+                  backgroundColor: colors.input,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  marginRight: 8,
+                }}>
+                  <Text style={styles.small}>DATE</Text>
+                  <Text numberOfLines={1} style={[styles.cardTitle, {fontSize: 13, marginTop: 5}]}>
+                    {new Date(data.latestTransaction.date).toLocaleDateString(language === 'hi' ? 'hi-IN' : 'en-IN', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                    })}
+                  </Text>
+                </View>
+                <View style={{
+                  flex: 1,
+                  minWidth: 0,
+                  padding: 12,
+                  borderRadius: 14,
+                  backgroundColor: colors.input,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  marginLeft: 8,
+                }}>
+                  <Text style={styles.small}>ADDED BY</Text>
+                  <Text numberOfLines={1} style={[styles.cardTitle, {fontSize: 13, marginTop: 5}]}>
+                    {data.latestTransaction.createdBy?.name || 'Unknown'}
+                  </Text>
+                </View>
+              </View>
               <Primary
                 title="View transaction history"
-                variant="secondary"
                 onPress={() => {
                   setLatestPopupVisible(false);
                   navigation.navigate('Transactions', {business});
@@ -2069,7 +2158,8 @@ function TransactionsScreen({route, navigation}) {
   const sortedRows = [...rows].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   const searchQuery = searchText.trim().toLowerCase();
   const filteredRows = sortedRows.filter(item => {
-    if (filter !== 'ALL' && item.type !== filter) return false;
+    if (filter === 'DELETED' ? !item.deletedAt : item.deletedAt) return false;
+    if (filter !== 'ALL' && filter !== 'DELETED' && item.type !== filter) return false;
     if (memberFilter === 'UNKNOWN' ? Boolean(item.createdById) : memberFilter !== 'ALL' && item.createdById !== memberFilter) return false;
     if (searchQuery) {
       const searchableText = [
@@ -2112,6 +2202,7 @@ function TransactionsScreen({route, navigation}) {
     {label: 'All', value: 'ALL'},
     {label: 'Income', value: 'INCOME'},
     {label: 'Expenses', value: 'EXPENSE'},
+    {label: 'Deleted', value: 'DELETED'},
   ];
 
   const exportCsv = async () => {
@@ -2391,12 +2482,13 @@ function TransactionsScreen({route, navigation}) {
                 </Text>
               </View>
             </View>
-            <View style={{alignItems: 'flex-end', marginBottom: 10}}>
+            <View style={[styles.row, {marginBottom: 10, gap: 10}]}>
               <TouchableOpacity
                 accessibilityRole="button"
                 onPress={() => setReportPanelVisible(true)}
                 style={{
-                  width: 210,
+                  flex: 1,
+                  minWidth: 0,
                   minHeight: 62,
                   flexDirection: 'row',
                   alignItems: 'center',
@@ -2413,6 +2505,29 @@ function TransactionsScreen({route, navigation}) {
                   <Text style={{color: colors.balanceValue, fontSize: 11, marginTop: 3}}>PDF · CSV · Filters</Text>
                 </View>
                 <Text style={{color: colors.balanceValue, fontSize: 22, fontWeight: '700', marginLeft: 8}}>›</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => navigation.navigate('Team', {business})}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  minHeight: 62,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  borderWidth: 1,
+                  borderRadius: 14,
+                  paddingHorizontal: 15,
+                  paddingVertical: 10,
+                }}>
+                <View style={{flex: 1}}>
+                  <Text style={{color: colors.ink, fontSize: 14, fontWeight: '800'}}>Manage team</Text>
+                  <Text style={{color: colors.muted, fontSize: 11, marginTop: 3}}>Members · Roles</Text>
+                </View>
+                <Text style={{color: colors.muted, fontSize: 22, fontWeight: '700', marginLeft: 8}}>›</Text>
               </TouchableOpacity>
             </View>
             <Field

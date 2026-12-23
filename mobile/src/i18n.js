@@ -248,6 +248,8 @@ const hindi = {
   'Income': 'आय',
   'Expenses': 'खर्च',
   'Expense': 'खर्च',
+  'Last transaction': 'पिछला लेन-देन',
+  'LAST TRANSACTION': 'पिछला लेन-देन',
   'Weekly': 'साप्ताहिक',
   'Monthly': 'मासिक',
   'INCOME': 'आय',
