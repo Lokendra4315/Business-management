@@ -8,7 +8,8 @@
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "android": {
-      "package": "com.businessmanager.app"
+      "package": "com.businessmanager.app",
+      "softwareKeyboardLayoutMode": "resize"
     },
     "plugins": [
       "expo-status-bar",

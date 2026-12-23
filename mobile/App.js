@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert as NativeAlert,
   FlatList,
+  findNodeHandle,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -28,8 +29,24 @@ import {translateText} from './src/i18n';
 const Stack = createNativeStackNavigator();
 const AuthContext = createContext(null);
 const ThemeContext = createContext(null);
+const KeyboardScrollContext = createContext(null);
 const LanguageContext = createContext({language: 'en', setLanguage: async () => {}, translate: value => value});
 let activeLanguage = 'en';
+
+function scrollInputIntoView(scrollRef, inputRef) {
+  const scrollResponder = scrollRef?.current?.getScrollResponder?.() || scrollRef?.current;
+  const inputHandle = inputRef.current ? findNodeHandle(inputRef.current) : null;
+  if (typeof scrollResponder?.scrollResponderScrollNativeHandleToKeyboard !== 'function' ||
+      inputHandle === null) return;
+
+  const scrollView = scrollResponder.getNativeScrollRef?.() || scrollResponder;
+  const scrollToInput = offset =>
+    scrollResponder.scrollResponderScrollNativeHandleToKeyboard(inputHandle, offset + 24, true);
+  if (typeof scrollView.measureInWindow === 'function')
+    scrollView.measureInWindow((_x, y) => scrollToInput(y));
+  else
+    scrollToInput(0);
+}
 
 const Alert = {
   alert(title, message, buttons, options) {
@@ -639,27 +656,42 @@ const createStyles = (colors, compactMode = false, interfaceStyle = 'minimalism'
   });
 };
 
-function Page({children, contentStyle, keyboardShouldPersistTaps}) {
+function Page({
+  children,
+  contentStyle,
+  keyboardShouldPersistTaps = 'handled',
+  keyboardDismissMode = Platform.OS === 'ios' ? 'interactive' : 'on-drag',
+}) {
   const {styles} = useContext(ThemeContext);
+  const scrollRef = useRef(null);
   return (
-    <SafeAreaView style={styles.page}>
-      <ScrollView
-        style={styles.page}
-        contentContainerStyle={[styles.pageContent, contentStyle]}
-        keyboardShouldPersistTaps={keyboardShouldPersistTaps}>
-        <View style={styles.content}>{children}</View>
-      </ScrollView>
-    </SafeAreaView>
+    <KeyboardScrollContext.Provider value={scrollRef}>
+      <SafeAreaView style={styles.page}>
+        <ScrollView
+          ref={scrollRef}
+          style={styles.page}
+          contentContainerStyle={[styles.pageContent, contentStyle]}
+          automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+          keyboardDismissMode={keyboardDismissMode}
+          keyboardShouldPersistTaps={keyboardShouldPersistTaps}>
+          <View style={styles.content}>{children}</View>
+        </ScrollView>
+      </SafeAreaView>
+    </KeyboardScrollContext.Provider>
   );
 }
 
 function Field({value, onChangeText, placeholder, secureTextEntry, showPasswordToggle = false, keyboardType, autoCapitalize = 'sentences', maxLength}) {
   const {colors, styles} = useContext(ThemeContext);
   const {translate} = useContext(LanguageContext);
+  const scrollRef = useContext(KeyboardScrollContext);
+  const inputRef = useRef(null);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const input = (
     <TextInput
+      ref={inputRef}
       style={showPasswordToggle && Boolean(value) ? [styles.input, {paddingRight: 76}] : styles.input}
+      onFocus={() => scrollInputIntoView(scrollRef, inputRef)}
       value={value}
       onChangeText={text => {
         if (showPasswordToggle && !text) setPasswordVisible(false);
@@ -824,9 +856,6 @@ function AuthScreen({navigation, route}) {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.page}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Page contentStyle={styles.authContent} keyboardShouldPersistTaps="handled">
         <View style={styles.authCard}>
           <View style={styles.brandRow}>
@@ -872,7 +901,6 @@ function AuthScreen({navigation, route}) {
           </TouchableOpacity>
         </View>
       </Page>
-    </KeyboardAvoidingView>
   );
 }
 
@@ -910,9 +938,6 @@ function ResetPasswordScreen({navigation, route}) {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.page}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Page contentStyle={styles.authContent} keyboardShouldPersistTaps="handled">
         <View style={styles.authCard}>
           <Text style={styles.title}>Set a new password</Text>
@@ -947,7 +972,6 @@ function ResetPasswordScreen({navigation, route}) {
           </TouchableOpacity>
         </View>
       </Page>
-    </KeyboardAvoidingView>
   );
 }
 
@@ -2016,54 +2040,58 @@ function AddTransactionScreen({route, navigation}) {
   };
 
   return (
-    <Page contentStyle={styles.authContent} keyboardShouldPersistTaps="handled">
-      <View style={styles.card}>
-        <View style={[styles.badge, {alignSelf: 'flex-start', marginBottom: 16}, isIncome ? {backgroundColor: colors.greenLight} : {backgroundColor: colors.redLight}]}>
-          <Text style={[styles.badgeText, isIncome ? {color: colors.green} : {color: colors.red}]}>
-            {isIncome ? 'NEW INCOME' : 'NEW EXPENSE'}
-          </Text>
-        </View>
-        <Text style={styles.title}>Add {isIncome ? 'income' : 'expense'}</Text>
-        <Text style={styles.subtitle}>{business.name} · Record a transaction in INR.</Text>
-        <Field
-          value={amount}
-          onChangeText={setAmount}
-          placeholder="Amount in INR"
-          keyboardType="decimal-pad"
-          autoCapitalize="none"
-        />
-        <Field value={category} onChangeText={setCategory} placeholder="Category (e.g. rent, salary)" />
-        <Text style={[styles.small, {marginBottom: 8}]}>TRANSACTION DATE</Text>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel={`${translateText('Transaction date', language)}, ${formatDate(transactionDate, language)}`}
-          style={[styles.dateButton, {marginHorizontal: 0, marginBottom: 13}]}
-          onPress={() => setDatePickerVisible(true)}>
-          <Text style={styles.dateButtonValue}>{formatDate(transactionDate, language)}</Text>
-        </TouchableOpacity>
-        {datePickerVisible && Platform.OS === 'android' && (
-          <DateTimePicker
-            value={transactionDate}
-            mode="date"
-            display="default"
-            onChange={onDateChange}
-          />
-        )}
-        <Field value={description} onChangeText={setDescription} placeholder="Description (optional)" />
-        <Text style={[styles.small, {marginBottom: 8}]}>ATTACHMENTS (UP TO 5 FILES, 10 MB EACH)</Text>
-        <Primary title="Choose photos or PDFs" variant="secondary" onPress={chooseAttachments} disabled={saving} />
-        {attachments.map((file, index) => (
-          <View key={`${file.uri}-${index}`} style={[styles.row, styles.spaceBetween, {marginBottom: 10}]}>
-            <Text numberOfLines={1} style={[styles.muted, {flex: 1, paddingRight: 10}]}>{file.name}</Text>
-            <TouchableOpacity
-              accessibilityRole="button"
-              onPress={() => setAttachments(current => current.filter((_item, itemIndex) => itemIndex !== index))}>
-              <Text style={{color: colors.red, fontWeight: '700'}}>Remove</Text>
-            </TouchableOpacity>
+    <View style={{flex: 1}}>
+      <Page
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="none">
+        <View style={styles.card}>
+          <View style={[styles.badge, {alignSelf: 'flex-start', marginBottom: 16}, isIncome ? {backgroundColor: colors.greenLight} : {backgroundColor: colors.redLight}]}>
+            <Text style={[styles.badgeText, isIncome ? {color: colors.green} : {color: colors.red}]}>
+              {isIncome ? 'NEW INCOME' : 'NEW EXPENSE'}
+            </Text>
           </View>
-        ))}
-        <Primary title="Save transaction" onPress={save} loading={saving} disabled={saving} />
-      </View>
+          <Text style={styles.title}>Add {isIncome ? 'income' : 'expense'}</Text>
+          <Text style={styles.subtitle}>{business.name} · Record a transaction in INR.</Text>
+          <Field
+            value={amount}
+            onChangeText={setAmount}
+            placeholder="Amount in INR"
+            keyboardType="decimal-pad"
+            autoCapitalize="none"
+          />
+          <Field value={category} onChangeText={setCategory} placeholder="Category (e.g. rent, salary)" />
+          <Text style={[styles.small, {marginBottom: 8}]}>TRANSACTION DATE</Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={`${translateText('Transaction date', language)}, ${formatDate(transactionDate, language)}`}
+            style={[styles.dateButton, {marginHorizontal: 0, marginBottom: 13}]}
+            onPress={() => setDatePickerVisible(true)}>
+            <Text style={styles.dateButtonValue}>{formatDate(transactionDate, language)}</Text>
+          </TouchableOpacity>
+          {datePickerVisible && Platform.OS === 'android' && (
+            <DateTimePicker
+              value={transactionDate}
+              mode="date"
+              display="default"
+              onChange={onDateChange}
+            />
+          )}
+          <Field value={description} onChangeText={setDescription} placeholder="Description (optional)" />
+          <Text style={[styles.small, {marginBottom: 8}]}>ATTACHMENTS (UP TO 5 FILES, 10 MB EACH)</Text>
+          <Primary title="Choose photos or PDFs" variant="secondary" onPress={chooseAttachments} disabled={saving} />
+          {attachments.map((file, index) => (
+            <View key={`${file.uri}-${index}`} style={[styles.row, styles.spaceBetween, {marginBottom: 10}]}>
+              <Text numberOfLines={1} style={[styles.muted, {flex: 1, paddingRight: 10}]}>{file.name}</Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => setAttachments(current => current.filter((_item, itemIndex) => itemIndex !== index))}>
+                <Text style={{color: colors.red, fontWeight: '700'}}>Remove</Text>
+              </TouchableOpacity>
+            </View>
+          ))}
+          <Primary title="Save transaction" onPress={save} loading={saving} disabled={saving} />
+        </View>
+      </Page>
       <Modal
         visible={datePickerVisible && Platform.OS === 'ios'}
         transparent
@@ -2094,7 +2122,7 @@ function AddTransactionScreen({route, navigation}) {
           </View>
         </View>
       </Modal>
-    </Page>
+    </View>
   );
 }
 
@@ -2102,6 +2130,7 @@ function TransactionsScreen({route, navigation}) {
   const {colors, printColors, styles} = useContext(ThemeContext);
   const {language} = useContext(LanguageContext);
   const {business} = route.params;
+  const scrollRef = useRef(null);
   const [rows, setRows] = useState([]);
   const [teamMembers, setTeamMembers] = useState([]);
   const [teamLoadError, setTeamLoadError] = useState(false);
@@ -2120,6 +2149,8 @@ function TransactionsScreen({route, navigation}) {
   const [deletionTarget, setDeletionTarget] = useState(null);
   const [deletionRemark, setDeletionRemark] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const deletionScrollRef = useRef(null);
+  const deletionInputRef = useRef(null);
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -2442,14 +2473,19 @@ function TransactionsScreen({route, navigation}) {
   };
 
   return (
-    <SafeAreaView style={styles.page}>
-      <FlatList
-        style={styles.page}
-        contentContainerStyle={[styles.listContent, styles.transactionListContent]}
-        data={visibleRows}
-        keyExtractor={item => String(item.id)}
-        initialNumToRender={15}
-        windowSize={7}
+    <KeyboardScrollContext.Provider value={scrollRef}>
+      <SafeAreaView style={styles.page}>
+        <FlatList
+          ref={scrollRef}
+          style={styles.page}
+          contentContainerStyle={[styles.listContent, styles.transactionListContent]}
+          automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+          keyboardShouldPersistTaps="handled"
+          data={visibleRows}
+          keyExtractor={item => String(item.id)}
+          initialNumToRender={15}
+          windowSize={7}
         ListHeaderComponent={
           <View style={styles.content}>
             <Text style={styles.brandEyebrow}>ACTIVITY</Text>
@@ -2662,8 +2698,8 @@ function TransactionsScreen({route, navigation}) {
             </View>
           );
         }}
-      />
-      <Modal
+        />
+        <Modal
         visible={reportPanelVisible}
         transparent
         animationType="fade"
@@ -2687,7 +2723,11 @@ function TransactionsScreen({route, navigation}) {
                 <Text style={styles.textButtonLabel}>Close</Text>
               </TouchableOpacity>
             </View>
-            <ScrollView contentContainerStyle={{paddingBottom: 16}} keyboardShouldPersistTaps="handled">
+            <ScrollView
+              contentContainerStyle={{paddingBottom: 16}}
+              automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+              keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+              keyboardShouldPersistTaps="handled">
               {(fromDate || toDate) && (
                 <TouchableOpacity onPress={clearDates} style={{alignSelf: 'flex-end', padding: 5}}>
                   <Text style={styles.textButtonLabel}>Clear dates</Text>
@@ -2791,45 +2831,56 @@ function TransactionsScreen({route, navigation}) {
             style={styles.datePickerBackdrop}
             onPress={closeDeleteDialog}
           />
-          <View style={[styles.card, {maxWidth: 500, alignSelf: 'center', marginBottom: 0}]}>
-            <Text style={styles.sectionTitle}>Delete transaction</Text>
-            <Text style={[styles.muted, {marginBottom: 14}]}>
-              {deletionTarget
-                ? `${deletionTarget.category} · ₹${Number(deletionTarget.amount).toLocaleString('en-IN', {maximumFractionDigits: 2})}`
-                : ''}
-              {'\n'}A remark is required and will be saved in transaction history.
-            </Text>
-            <TextInput
-              style={[styles.input, {minHeight: 100, textAlignVertical: 'top', paddingTop: 12}]}
-              value={deletionRemark}
-              onChangeText={setDeletionRemark}
-              placeholder="Enter deletion remark"
-              placeholderTextColor={colors.muted}
-              multiline
-              maxLength={500}
-              editable={!deleting}
-              accessibilityLabel="Required deletion remark"
-            />
-            <Text style={[styles.small, {textAlign: 'right', marginTop: -8, marginBottom: 10}]}>
-              {deletionRemark.length}/500
-            </Text>
-            <Primary
-              title="Delete transaction"
-              variant="danger"
-              onPress={confirmDeleteTransaction}
-              loading={deleting}
-              disabled={deleting || !deletionRemark.trim()}
-            />
-            <Primary
-              title="Cancel"
-              variant="secondary"
-              onPress={closeDeleteDialog}
-              disabled={deleting}
-            />
-          </View>
+          <ScrollView
+            ref={deletionScrollRef}
+            style={{width: '100%', maxHeight: '90%'}}
+            contentContainerStyle={{flexGrow: 1, justifyContent: 'center'}}
+            automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+            keyboardShouldPersistTaps="handled">
+            <View style={[styles.card, {maxWidth: 500, alignSelf: 'center', marginBottom: 0}]}>
+              <Text style={styles.sectionTitle}>Delete transaction</Text>
+              <Text style={[styles.muted, {marginBottom: 14}]}>
+                {deletionTarget
+                  ? `${deletionTarget.category} · ₹${Number(deletionTarget.amount).toLocaleString('en-IN', {maximumFractionDigits: 2})}`
+                  : ''}
+                {'\n'}A remark is required and will be saved in transaction history.
+              </Text>
+              <TextInput
+                ref={deletionInputRef}
+                onFocus={() => scrollInputIntoView(deletionScrollRef, deletionInputRef)}
+                style={[styles.input, {minHeight: 100, textAlignVertical: 'top', paddingTop: 12}]}
+                value={deletionRemark}
+                onChangeText={setDeletionRemark}
+                placeholder="Enter deletion remark"
+                placeholderTextColor={colors.muted}
+                multiline
+                maxLength={500}
+                editable={!deleting}
+                accessibilityLabel="Required deletion remark"
+              />
+              <Text style={[styles.small, {textAlign: 'right', marginTop: -8, marginBottom: 10}]}>
+                {deletionRemark.length}/500
+              </Text>
+              <Primary
+                title="Delete transaction"
+                variant="danger"
+                onPress={confirmDeleteTransaction}
+                loading={deleting}
+                disabled={deleting || !deletionRemark.trim()}
+              />
+              <Primary
+                title="Cancel"
+                variant="secondary"
+                onPress={closeDeleteDialog}
+                disabled={deleting}
+              />
+            </View>
+          </ScrollView>
         </View>
-      </Modal>
-    </SafeAreaView>
+        </Modal>
+      </SafeAreaView>
+    </KeyboardScrollContext.Provider>
   );
 }
 
